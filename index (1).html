@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Дота гайд</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#161a1f;--panel:#1f262d;--line:#2f3943;--text:#e9e5d6;--muted:#9aa5ae;--gold:#d8b45c;--good:#79b866;--bad:#d2604c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1,h2,h3{margin:0;font-weight:700}
+h1{font-size:26px;color:var(--gold)}
+h2{font-size:28px}
+h3{font-size:18px;margin:20px 0 8px}
+input{width:100%;padding:12px 14px;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:12px}
+input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.mine{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px}
+.chip{flex:none;color:var(--text);background:var(--panel);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.card{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;color:var(--text);font:inherit;text-align:left;cursor:pointer;min-width:0}
+.card img{width:48px;height:27px;border-radius:4px;object-fit:cover;flex:none}
+.card span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{display:block;color:var(--muted)}
+.back{background:none;border:none;color:var(--gold);font:inherit;padding:8px 0;cursor:pointer}
+.muted{color:var(--muted);margin:2px 0}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:8px;padding:12px;color:var(--muted)}
+.good h3{color:var(--good)}
+.bad h3{color:var(--bad)}
+ol,ul{margin:0;padding-left:22px}
+li,p{margin:4px 0}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<section id="list">
+<h1>Дота гайд</h1>
+<p class="muted" id="status">Загружаю героев…</p>
+<input id="q" type="search" placeholder="Поиск героя, можно по-русски" autocomplete="off" aria-label="Поиск героя">
+<div class="mine" id="mine"></div>
+<div class="grid" id="grid"></div>
+</section>
+<section id="hero" class="hidden"></section>
+</main>
+<script>
+var API="https://api.opendota.com/api",IMG="https://cdn.cloudflare.steamstatic.com";
+var MINE=["Spirit Breaker","Chaos Knight","Wraith King","Bloodseeker","Puck"];
+var ALIAS={"Spirit Breaker":"баратрум","Chaos Knight":"цк хаос найт","Wraith King":"врайф кинг скелет","Bloodseeker":"блудсикер","Puck":"пак"};
+var SKILLS={
+"Spirit Breaker":["Charge of Darkness: первым, главная кнопка","Bulldoze: вторым","Greater Bash: по ситуации","Nether Strike: ульт на 6, 12, 18"],
+"Chaos Knight":["Reality Rift и Chaos Bolt: основа ранней драки","Chaos Strike: добирай, когда фармишь","Phantasm: ульт на 6, 12, 18"],
+"Wraith King":["Wraithfire Blast: первым","Vampiric Spirit: вторым","Mortal Strike: когда нужен урон","Reincarnation: ульт на 6, 12, 18"],
+"Bloodseeker":["Bloodrage: первым","Blood Rite: вторым","Thirst: пассивка","Rupture: ульт на 6, 12, 18"],
+"Puck":["Illusory Orb: первым","Waning Rift: вторым","Phase Shift: спасалка","Dream Coil: ульт на 6, 12, 18"]
+};
+var H=[],byId={},itemName={};
+function $(i){return document.getElementById(i)}
+function el(t,txt,cls){var e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e}
+function get(p){return fetch(API+p).then(function(r){if(!r.ok)throw new Error(p+" "+r.status);return r.json()})}
+function wr(h){var p=0,w=0;for(var i=1;i<=8;i++){p+=h[i+"_pick"]||0;w+=h[i+"_win"]||0}return p?w/p:0}
+function pct(x){return (x*100).toFixed(1)+"%"}
+function card(h){
+  var b=el("button",null,"card"),im=el("img"),d=el("div");
+  im.src=IMG+h.img;im.alt="";im.onerror=function(){im.style.display="none"};
+  d.appendChild(el("span",h.localized_name));
+  d.appendChild(el("small",pct(wr(h))+" побед"));
+  b.appendChild(im);b.appendChild(d);
+  b.onclick=function(){location.hash=h.id};
+  return b;
+}
+function renderMine(){
+  var m=$("mine");m.textContent="";
+  MINE.forEach(function(n){
+    var h=H.filter(function(x){return x.localized_name===n})[0];
+    if(h){var b=el("button",n,"chip");b.onclick=function(){location.hash=h.id};m.appendChild(b)}
+  });
+}
+function renderList(){
+  var t=$("q").value.trim().toLowerCase(),g=$("grid");g.textContent="";
+  var s=H.filter(function(h){return !t||h.localized_name.toLowerCase().indexOf(t)>-1||(ALIAS[h.localized_name]||"").indexOf(t)>-1});
+  s.forEach(function(h){g.appendChild(card(h))});
+  if(!s.length)g.appendChild(el("p","Такого героя нет.","empty"));
+}
+function sec(title,cls){var d=el("div",null,cls);d.appendChild(el("h3",title));$("hero").appendChild(d);return d}
+function ul(parent,arr,tag){var u=el(tag||"ul");arr.forEach(function(s){u.appendChild(el("li",s))});parent.appendChild(u)}
+function renderHero(h){
+  var v=$("hero");v.textContent="";
+  var b=el("button","‹ Все герои","back");b.onclick=function(){location.hash=""};
+  v.appendChild(b);
+  v.appendChild(el("h2",h.localized_name));
+  v.appendChild(el("p",(h.roles||[]).join(", ")+" · "+pct(wr(h))+" побед в рейтинге","muted"));
+  var s1=sec("Что качать"),sk=SKILLS[h.localized_name];
+  if(sk)ul(s1,sk,"ol");else s1.appendChild(el("p","Порядок прокачки для этого героя пока не заполнен.","empty"));
+  var s2=sec("Что покупают чаще всего"),s3=sec("Кого он давит","good"),s4=sec("Кто давит его","bad");
+  [s2,s3,s4].forEach(function(s){s.appendChild(el("p","Загружаю…","muted"))});
+  Promise.all([get("/heroes/"+h.id+"/itemPopularity"),get("/heroes/"+h.id+"/matchups")]).then(function(r){
+    if(location.hash.slice(1)!==String(h.id))return;
+    var P=[["start_game_items","Старт"],["early_game_items","Начало"],["mid_game_items","Середина"],["late_game_items","Поздняя игра"]];
+    s2.lastChild.remove();
+    P.forEach(function(p){
+      var o=r[0][p[0]]||{};
+      var top=Object.keys(o).sort(function(a,b){return o[b]-o[a]}).map(function(k){return itemName[k]}).filter(Boolean).slice(0,5);
+      if(top.length)s2.appendChild(el("p",p[1]+": "+top.join(", ")));
+    });
+    var m=r[1].filter(function(x){return x.games_played>=300&&byId[x.hero_id]}).map(function(x){
+      return {n:byId[x.hero_id].localized_name,w:x.wins/x.games_played,g:x.games_played};
+    }).sort(function(a,b){return b.w-a.w});
+    function rows(s,arr){s.lastChild.remove();ul(s,arr.map(function(x){return x.n+" — "+pct(x.w)+" ("+x.g+" игр)"}))}
+    rows(s3,m.slice(0,6));
+    rows(s4,m.slice().reverse().slice(0,6));
+  }).catch(function(){
+    [s2,s3,s4].forEach(function(s){s.lastChild.textContent="Не получилось загрузить. Проверь интернет."});
+  });
+}
+function route(){
+  var h=byId[location.hash.slice(1)];
+  if(h){$("list").classList.add("hidden");$("hero").classList.remove("hidden");renderHero(h);window.scrollTo(0,0)}
+  else{$("hero").classList.add("hidden");$("list").classList.remove("hidden")}
+}
+$("q").addEventListener("input",renderList);
+window.addEventListener("hashchange",route);
+Promise.all([get("/heroStats"),get("/constants/items")]).then(function(r){
+  H=r[0].sort(function(a,b){return a.localized_name<b.localized_name?-1:1});
+  H.forEach(function(h){byId[h.id]=h});
+  Object.keys(r[1]).forEach(function(k){var i=r[1][k];if(i.id&&i.dname)itemName[i.id]=i.dname});
+  $("status").remove();
+  renderMine();renderList();route();
+}).catch(function(){$("status").textContent="Не загрузилось. Проверь интернет и обнови страницу."});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
